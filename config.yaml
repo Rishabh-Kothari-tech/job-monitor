@@ -1,0 +1,272 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Job monitor configuration. Secrets live in .env (or GitHub Secrets), never here.
+# ─────────────────────────────────────────────────────────────────────────────
+
+profile:
+  # Titles you want. Matched fuzzily against each job title (0–40 points).
+  target_roles:
+    - AI/ML Engineer
+    - AI Engineer
+    - Machine Learning Engineer
+    - Agentic AI Engineer
+    - ML Engineer
+    - LLM Engineer
+    - Generative AI Engineer
+    - Applied AI Engineer
+    - Applied Scientist
+    - Robotics Engineer
+    - Robotics and AI Engineer
+    - Forward Deployed Engineer
+    - Software Engineer Python
+    - Software Engineer Rust
+    - Graduate Engineer Trainee
+    - Associate Software Engineer
+    - Junior Machine Learning Engineer
+
+  # Skill → weight. Matching is whole-word and case-insensitive, against title + description +
+  # board skill tags. Synonyms after "|" count as the same skill.
+  skills:
+    "python": 2
+    "rust": 2
+    "machine learning|ml": 3
+    "deep learning|neural network|neural networks": 3
+    "agentic ai|ai agents|agentic|multi-agent|langgraph|crewai|autogen": 3
+    "llm|llms|large language model|large language models|genai|generative ai": 3
+    "transformers|transformer|hugging face|huggingface": 2
+    "pytorch": 3
+    "rag|retrieval augmented generation|langchain|llamaindex|vector database": 2
+    "nlp|natural language processing|computer vision|opencv": 1
+    "tensorflow|keras|scikit-learn|sklearn": 1
+    "ros|ros2|robotics|robot": 1
+    "solidworks|mechatronics|cad": 1
+  # Matched skill weight at which the skills score saturates (35/35).
+  skills_saturation: 10
+
+  preferred_locations:
+    - Bengaluru|Bangalore
+    - Pune
+    - Hyderabad
+    - Delhi|New Delhi|NCR|Delhi NCR|Gurugram|Gurgaon|Noida
+    - Ahmedabad|Gandhinagar
+    - Jaipur
+    - Mumbai|Navi Mumbai
+  accept_remote_india: true
+  # Jobs located outside India are dropped. Plain "Remote" with no country is kept only if this is true.
+  accept_global_remote: false
+
+  # Title relevance tiers (whole-word, case-insensitive). See scoring.title_tier.
+  title_tiers:
+    core: [machine learning, ml, ai, artificial intelligence, llm, llms, genai, generative ai, deep learning,
+           agentic, nlp, computer vision, robotics, robot, mlops, data scientist, applied scientist,
+           research scientist, forward deployed, deployment engineer, mechatronics]
+    language: [python, rust]
+    general: [software engineer, software developer, software development engineer, sde, swe, developer,
+              backend engineer, platform engineer, graduate engineer trainee, engineer trainee,
+              associate engineer, graduate engineer]
+
+  # Experience. A job is rejected when its minimum required experience is >= this.
+  # (Your target is 0-2 years, so 4+ is rejected; 3 is allowed but scores low.)
+  reject_min_years_at_least: 4
+  max_preferred_years: 2
+
+  # Hard excludes: whole-word match on the TITLE only (so "support" in a description is fine).
+  exclude_title_keywords:
+    - Senior
+    - Sr
+    - Staff
+    - Principal
+    - Lead
+    - Sales
+    - BPO
+    - Support
+    # Added because they are senior by definition; delete any you want to see.
+    - Director
+    - Head
+    - Manager
+    - Architect
+    - VP
+    - Intermediate
+  # Regexes applied to title + experience text + description. Rejects "5+ years", "7-10 years" etc.
+  exclude_patterns:
+    - '\b([4-9]|1[0-9])\s*\+\s*(?:years|yrs)'
+    - '\bminimum\s+(?:of\s+)?([4-9]|1[0-9])\s*(?:years|yrs)'
+  # Title-only, case-sensitive: level III+ and "Engineer 3/4/4A" style mid/senior levels.
+  exclude_title_patterns:
+    - '\b(?:III|IV|V|VI)\b'
+    - '(?i:engineer|developer|sde|scientist|analyst|swe)\s*[-–]?\s*[3-9][A-Z]?\b'
+
+  # Soft penalty: titles that are probably not what you want (−15 each, once).
+  title_penalty_keywords:
+    - Java
+    - .NET
+    - PHP
+    - Frontend
+    - Front End
+    - React
+    - Angular
+    - Android
+    - iOS
+    - Salesforce
+    - SAP
+    - QA
+    - Quality Assurance
+    - UI
+    - UX
+    - Tester
+    - Test
+    - DevOps
+    - Accountant
+    - Customer Success
+    - Firmware
+
+scoring:
+  threshold: 70
+  weights:
+    title: 40
+    skills: 35
+    experience: 15
+    location: 10
+
+notifications:
+  telegram: true
+  max_alerts_per_run: 20          # extra matches are summarized in one message
+  failure_alert_after: 3          # consecutive failed runs before an error alert
+  # The first successful run of a source marks its backlog as seen without alerting,
+  # except the best few matches, so you aren't flooded.
+  seed_new_sources: true
+  seed_alert_limit: 5
+
+storage:
+  db_path: data/jobs.db
+  content_dedup_days: 30          # same company+title within this window counts as a duplicate
+  prune_after_days: 90            # forget jobs not seen for this long
+
+# Which sources each runner executes.  python main.py run --runner github|local
+runners:
+  github: [ats, adzuna, linkedin, indeed]
+  local: [naukri]
+
+http:
+  timeout_seconds: 25
+  max_retries: 3
+  user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+sources:
+  # Company career pages. Official public JSON APIs, the most reliable source.
+  ats:
+    enabled: true
+    search_terms: ["machine learning", "AI engineer", "LLM", "robotics", "software engineer"]   # Workday only
+    india_only: true
+    # Verified Dec 2026 (board exists and has India roles), incl. ones found by the first run:
+    greenhouse:
+      - databricks
+      - rubrik
+      - mongodb
+      - cloudflare
+      - {slug: gleanwork, name: Glean}
+      - stripe
+      - groww
+      - {slug: inmobi, name: InMobi}
+      - {slug: hackerrank, name: HackerRank}
+      - {slug: highradius, name: HighRadius}
+      - {slug: observeai, name: Observe.AI}
+      - {slug: gitlab, name: GitLab}
+      - druva
+      - twilio
+      - okta
+      - elastic
+      - samsara
+      - coinbase
+    lever: [meesho, {slug: cred, name: CRED}, zeta, mindtickle]
+    ashby: [{slug: sarvam, name: Sarvam AI}, atlan, confluent]
+    workday:
+      - {name: Adobe, url: "https://adobe.wd5.myworkdayjobs.com/external_experienced"}
+      - {name: Intel, url: "https://intel.wd1.myworkdayjobs.com/External"}
+      - {name: NVIDIA, url: "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite"}           # unverified
+      - {name: Salesforce, url: "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site"}      # unverified
+    # Not yet verified: the slug is tried on Greenhouse, Lever and Ashby, and the provider that
+    # answers is remembered. Slugs that match nothing are logged and retried weekly.
+    # Run `python main.py check-watchlist` to see which resolve.
+    auto:
+      - razorpay
+      - phonepe
+      - postman
+      - browserstack
+      - swiggy
+      - zepto
+      - dream11
+      - chargebee
+      - hasura
+      - darwinbox
+      - sprinklr
+      - uniphore
+      - yellowai
+      - krutrim
+      - atherenergy
+      - greyorange
+      - harness
+      - clari
+
+  # Free key from https://developer.adzuna.com (about 1,000 calls/month; 2 queries x 12 runs/day fits).
+  adzuna:
+    enabled: true
+    country: in
+    max_days_old: 3
+    results_per_page: 50
+    queries:
+      - "machine learning engineer"
+      - "AI engineer"
+    # Adzuna's own category; it-jobs keeps results focused.
+    category: it-jobs
+
+  # Logged-out LinkedIn guest endpoint. Keep this small and slow.
+  linkedin:
+    enabled: true
+    location: India
+    geo_id: "102713980"           # India
+    posted_within_hours: 48
+    experience_levels: [1, 2, 3]  # 1 internship, 2 entry level, 3 associate
+    delay_seconds: 4
+    max_detail_fetches: 20        # full descriptions fetched only for jobs that pass the title prefilter
+    queries:
+      - "machine learning engineer"
+      - "AI engineer"
+      - "LLM engineer"
+      - "agentic AI"
+      - "robotics engineer"
+      - "python developer"
+
+  # Indeed India via python-jobspy.
+  indeed:
+    enabled: true
+    country: India
+    location: India
+    hours_old: 48
+    results_wanted: 30
+    queries:
+      - "machine learning engineer"
+      - "AI engineer fresher"
+      - "LLM engineer"
+      - "robotics engineer"
+
+  # Naukri via a real browser (Playwright). Runs on your Windows PC (runner: local).
+  naukri:
+    enabled: true
+    job_age_days: 3
+    experience_years: 1           # Naukri's "experience" filter (years you have)
+    max_pages: 1
+    browser_channel: msedge       # msedge (built into Windows), chrome, or chromium
+    headless: true
+    profile_dir: data/naukri_browser_profile   # keeps cookies between runs, which helps a lot
+    delay_seconds: 6
+    queries:
+      - "machine learning engineer"
+      - "ai engineer"
+      - "llm engineer"
+      - "agentic ai"
+      - "robotics engineer"
+    locations: "bengaluru, pune, hyderabad, delhi ncr, gurugram, ahmedabad, jaipur, mumbai"
+
+  remotive:
+    enabled: false                # global remote roles; mostly not India-eligible
+    category: software-dev

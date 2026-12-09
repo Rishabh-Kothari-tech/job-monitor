@@ -1,0 +1,9 @@
+# Core (GitHub Actions runner)
+httpx>=0.28,<1
+tenacity>=8.2,<10
+selectolax>=1.0,<2
+pydantic>=2.6,<3
+PyYAML>=6.0,<7
+python-dotenv>=1.0,<2
+rapidfuzz>=3.6,<4
+python-jobspy==1.5.0

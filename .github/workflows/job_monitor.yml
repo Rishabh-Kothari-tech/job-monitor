@@ -1,0 +1,100 @@
+name: job-monitor
+
+on:
+  schedule:
+    # Every 2 hours (UTC). GitHub often delays jobs scheduled exactly on the hour;
+    # if runs start late, change the minute (e.g. "17 */2 * * *").
+    - cron: "0 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run (no alerts, state unchanged)"
+        type: boolean
+        default: false
+      sources:
+        description: "Comma-separated sources to run (blank = runner default)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write   # needed to push jobs.db to the `state` branch
+
+concurrency:
+  group: job-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      STATE_BRANCH: state
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore state (jobs.db) from the state branch
+        run: |
+          mkdir -p data
+          if git ls-remote --exit-code --heads origin "$STATE_BRANCH" >/dev/null 2>&1; then
+            git fetch --depth=1 origin "+refs/heads/$STATE_BRANCH:refs/remotes/origin/$STATE_BRANCH"
+            git show "origin/$STATE_BRANCH:jobs.db" > data/jobs.db
+            echo "Restored jobs.db ($(du -h data/jobs.db | cut -f1))"
+          else
+            echo "No state branch yet - first run will seed."
+          fi
+
+      - name: Run monitor
+        id: monitor
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+          JOBMON_THRESHOLD: ${{ vars.JOBMON_THRESHOLD }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          ONLY_SOURCES: ${{ inputs.sources }}
+        run: |
+          ARGS=(run --runner github)
+          if [ "${DRY_RUN:-false}" = "true" ]; then ARGS+=(--dry-run --show-scores); fi
+          if [ -n "${ONLY_SOURCES:-}" ]; then ARGS+=(--source "$ONLY_SOURCES"); fi
+          python main.py "${ARGS[@]}"
+
+      - name: Save state to the state branch
+        if: ${{ always() && steps.monitor.outcome != 'skipped' && inputs.dry_run != true }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Commit author for state commits. Set repo variables to override.
+          AUTHOR_NAME: ${{ vars.STATE_COMMIT_NAME || 'Rishabh Kothari' }}
+          AUTHOR_EMAIL: ${{ vars.STATE_COMMIT_EMAIL || '251034528+Rishabh-Kothari-tech@users.noreply.github.com' }}
+        run: |
+          set -euo pipefail
+          if [ ! -f data/jobs.db ]; then echo "No jobs.db to save"; exit 0; fi
+          python -c "import sqlite3,sys; r=sqlite3.connect('data/jobs.db').execute('PRAGMA integrity_check').fetchone()[0]; sys.exit(r!='ok')"
+          tmp=$(mktemp -d)
+          cp data/jobs.db "$tmp/jobs.db"
+          cd "$tmp"
+          git init -q -b "$STATE_BRANCH"
+          git config user.name "$AUTHOR_NAME"
+          git config user.email "$AUTHOR_EMAIL"
+          git add jobs.db
+          git commit -q -m "state: $(date -u +%Y-%m-%dT%H:%MZ)"
+          # Force-push a single commit, so the branch never accumulates history.
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$STATE_BRANCH:$STATE_BRANCH"
+          echo "State saved."
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ github.run_id }}
+          path: logs/
+          retention-days: 7
+          if-no-files-found: ignore

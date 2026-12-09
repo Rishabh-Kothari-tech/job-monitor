@@ -1,0 +1,4 @@
+# Local Windows runner (Naukri needs a real browser)
+-r requirements.txt
+playwright>=1.48,<2
+pytest>=8
