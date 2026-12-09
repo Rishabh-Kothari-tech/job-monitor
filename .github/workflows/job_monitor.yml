@@ -2,9 +2,9 @@ name: job-monitor
 
 on:
   schedule:
-    # Every 2 hours (UTC). GitHub often delays jobs scheduled exactly on the hour;
-    # if runs start late, change the minute (e.g. "17 */2 * * *").
-    - cron: "0 */2 * * *"
+    # Every 3 hours (UTC) - keeps a private repo inside the free monthly Actions allowance.
+    # GitHub often delays jobs scheduled exactly on the hour; if runs start late, change the minute.
+    - cron: "0 */3 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
