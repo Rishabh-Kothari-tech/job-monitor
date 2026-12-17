@@ -19,6 +19,7 @@ class Profile(BaseModel):
     accept_remote_india: bool = True
     accept_global_remote: bool = False
     reject_min_years_at_least: float = 5
+    fresher_only: bool = False
     max_preferred_years: float = 2
     exclude_title_keywords: list[str] = Field(default_factory=list)
     exclude_patterns: list[str] = Field(default_factory=list)
@@ -52,6 +53,7 @@ class Notifications(BaseModel):
     failure_alert_after: int = 3
     seed_new_sources: bool = True
     seed_alert_limit: int = 5
+    github_stale_hours: float = 9      # local runner warns if GitHub's cloud runs stop
 
 
 class Storage(BaseModel):
