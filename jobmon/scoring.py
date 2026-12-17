@@ -9,7 +9,7 @@ from rapidfuzz import fuzz
 
 from .config import Config, Profile
 from .models import Job, ScoreResult
-from .text import classify_location, contains_word, norm, parse_experience
+from .text import classify_location, contains_word, experience_requirement, norm, parse_experience
 
 _ENTRY_TITLE_TERMS = ["junior", "jr", "associate", "graduate", "trainee", "intern", "fresher", "entry level", "new grad"]
 
@@ -40,6 +40,10 @@ def hard_reject(job: Job, profile: Profile) -> str | None:
             return f"matches exclude pattern '{m.group(0)}'"
     if job.exp_min is not None and job.exp_min >= profile.reject_min_years_at_least:
         return f"needs {job.exp_min:g}+ years"
+    if profile.fresher_only:
+        why = experience_requirement(job.title, job.experience_text, job.description)
+        if why:
+            return f"not for freshers: {why}"
     loc_class = classify_location(job.location, profile.preferred_locations, job.is_remote)
     if loc_class == "foreign":
         return f"location outside India ({job.location})"
