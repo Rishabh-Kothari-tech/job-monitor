@@ -52,6 +52,16 @@ def parse_experience(*texts: str) -> tuple[float | None, float | None]:
     for text in texts:
         if not text:
             continue
+        for rx in (_YEARS_THEN_EXP, _EXP_THEN_YEARS):   # years tied to "experience" win
+            m = rx.search(text)
+            if m:
+                lo = float(m.group(1))
+                hi = float(m.group(2)) if m.group(2) else None
+                return lo, hi
+        if len(text) > 60:           # descriptions: ignore "N years" not tied to experience (company history etc.)
+            if _FRESHER.search(text):
+                return 0.0, 1.0
+            continue
         m = _RANGE.search(text)
         if m:
             lo, hi = float(m.group(1)), float(m.group(2))
@@ -110,3 +120,45 @@ def classify_location(location: str, preferred: list[str], remote_flag: bool = F
                           "", loc, flags=re.I)
         return "remote_global" if not re.search(r"[A-Za-z]{2,}", stripped) else "foreign"
     return "foreign"
+
+
+# ── Fresher-only filter ──────────────────────────────────────────────────────
+# Years tied to the word "experience" (so "10+ years of history" in company boilerplate doesn't count).
+_YEARS_THEN_EXP = re.compile(
+    r"(\d{1,2}(?:\.\d)?)\s*(?:(?:-|–|to)\s*(\d{1,2}(?:\.\d)?))?\s*\+?\s*(?:years?|yrs?)\b[^.\n]{0,40}?\bexp(?:erience)?\b",
+    re.I)
+_EXP_THEN_YEARS = re.compile(
+    r"\bexp(?:erience)?\b[^.\n]{0,25}?(\d{1,2}(?:\.\d)?)\s*(?:(?:-|–|to)\s*(\d{1,2}(?:\.\d)?))?\s*\+?\s*(?:years?|yrs?)\b",
+    re.I)
+_BARE_RANGE = re.compile(r"^\s*(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})\s*(?:years?|yrs?)?\s*$", re.I)  # Naukri "1-4 Yrs"
+_EXP_PHRASE = re.compile(
+    r"\b(?:prior|previous|proven|professional|industry|industrial|relevant|work|working|commercial|demonstrated|"
+    r"production|full[- ]time)\s+(?:work\s+)?experience\b|\bexperienced\b|\bexperience\s+(?:is\s+)?(?:required|mandatory|must)\b",
+    re.I)
+_NOT_EXPECTED = re.compile(r"\b(?:no|not|without|zero)\b[^.\n]{0,25}$", re.I)            # text just before
+_OPTIONAL_AFTER = re.compile(r"^[^.\n]{0,40}\b(?:is a plus|a plus|nice to have|not required|not mandatory|optional|"
+                             r"bonus|advantage|preferred but not)", re.I)
+_LINKEDIN_SENIOR = re.compile(r"^(?:associate|mid-senior level|director|executive)$", re.I)
+
+
+def experience_requirement(title: str, experience_text: str, description: str) -> str | None:
+    """Return why a posting expects prior experience, or None if it looks open to freshers."""
+    exp_field = (experience_text or "").strip()
+    if exp_field:
+        m = _BARE_RANGE.match(exp_field) or _RANGE.search(exp_field) or _PLUS.search(exp_field)
+        if m and float(m.group(1)) >= 1:
+            return f"asks for {exp_field}"
+        if _LINKEDIN_SENIOR.match(exp_field):
+            return f"seniority: {exp_field}"
+    text = " ".join([title or "", description or ""])
+    for rx in (_YEARS_THEN_EXP, _EXP_THEN_YEARS):
+        for m in rx.finditer(text):
+            if float(m.group(1)) >= 1:
+                return f"asks for '{m.group(0).strip()[:60]}'"
+    for m in _EXP_PHRASE.finditer(text):
+        before = text[max(0, m.start() - 40):m.start()]
+        after = text[m.end():m.end() + 60]
+        if _NOT_EXPECTED.search(before) or _OPTIONAL_AFTER.search(after):
+            continue
+        return f"expects '{m.group(0).strip()}'"
+    return None
