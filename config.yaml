@@ -150,8 +150,8 @@ storage:
 
 # Which sources each runner executes.  python main.py run --runner github|local
 runners:
-  github: [ats, adzuna, linkedin, indeed]
-  local: [naukri]
+  github: [ats, adzuna, linkedin, indeed, wellfound, cutshort, remoteok]
+  local: [naukri, glassdoor, instahyre, bayt, gulftalent]
 
 http:
   timeout_seconds: 25
@@ -277,3 +277,93 @@ sources:
   remotive:
     enabled: false                # global remote roles; mostly not India-eligible
     category: software-dev
+
+  # Wellfound (AngelList) public role pages: India + remote. Startups; gives min experience per job.
+  wellfound:
+    enabled: true
+    allow_global_remote: true     # "Remote" with no country restriction is OK here
+    include_remote: true          # also read /role/r/<role> (remote) pages
+    delay_seconds: 4
+    max_detail_fetches: 20
+    roles:                        # wellfound.com/role/<slug> page names
+      - machine-learning-engineer
+      - artificial-intelligence-engineer
+      - data-scientist
+      - python-developer
+      - software-engineer
+
+  # Cutshort.io: public jobs sitemap + job pages (India tech startups).
+  cutshort:
+    enabled: true
+    max_age_days: 3               # only jobs posted/updated within this window
+    max_detail_fetches: 25        # job pages fetched per run (only relevant, new titles)
+    delay_seconds: 3
+
+  # RemoteOK public API. Credit: listings link back to remoteok.com as their terms ask.
+  remoteok:
+    enabled: true
+    allow_global_remote: true     # keep "Worldwide"/"Anywhere"; US/EU-only roles are still dropped
+    max_age_days: 3
+
+  # Glassdoor India (runs on your PC: blocks datacenter IPs). Uses python-jobspy with Playwright fallback.
+  glassdoor:
+    enabled: true
+    country: India
+    location: India
+    hours_old: 72
+    results_wanted: 25
+    browser_fallback: true
+    browser_channel: msedge
+    headless: true
+    profile_dir: data/glassdoor_browser_profile
+    delay_seconds: 6
+    queries:
+      - "machine learning engineer"
+      - "AI engineer fresher"
+      - "LLM engineer"
+      - "robotics engineer"
+
+  # Instahyre (runs on your PC via Playwright: behind Cloudflare on servers). No login needed.
+  instahyre:
+    enabled: true
+    experience_years: 0           # Instahyre's years filter: 0 = fresher
+    browser_channel: msedge
+    headless: true
+    profile_dir: data/instahyre_browser_profile
+    delay_seconds: 6
+    max_detail_fetches: 20
+    skills:
+      - "Machine Learning"
+      - "Deep Learning"
+      - "Python"
+      - "Natural Language Processing"
+
+  # Bayt.com (runs on your PC via Playwright: behind Cloudflare on servers). Gulf + India roles.
+  bayt:
+    enabled: true
+    allow_regions: [gulf]         # allow UAE, Saudi Arabia, Qatar, Kuwait, Bahrain, Oman + India
+    countries: [international]
+    max_age_days: 3
+    browser_channel: msedge
+    headless: true
+    profile_dir: data/bayt_browser_profile
+    delay_seconds: 6
+    max_detail_fetches: 20
+    queries:
+      - "machine learning engineer"
+      - "ai engineer"
+      - "robotics engineer"
+
+  # GulfTalent (runs on your PC via Playwright: behind Cloudflare on servers). Gulf roles.
+  gulftalent:
+    enabled: true
+    allow_regions: [gulf]         # allow UAE, Saudi Arabia, Qatar, Kuwait, Bahrain, Oman + India
+    browser_channel: msedge
+    headless: true
+    profile_dir: data/gulftalent_browser_profile
+    delay_seconds: 6
+    max_detail_fetches: 20
+    queries:
+      - "machine learning engineer"
+      - "ai engineer"
+      - "robotics engineer"

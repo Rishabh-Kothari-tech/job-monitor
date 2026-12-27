@@ -9,11 +9,19 @@ Telegram alert with the direct link when a job scores **≥ 70**. It never appli
 | Adzuna India | Official API (free key) | GitHub Actions |
 | LinkedIn (logged-out) | Public guest search endpoint | GitHub Actions |
 | Indeed India | `python-jobspy` | GitHub Actions |
+| Wellfound | Public role pages + JSON-LD (India + worldwide remote) | GitHub Actions |
+| Cutshort.io | Public jobs sitemap + JSON-LD | GitHub Actions |
+| RemoteOK | Official public JSON API (worldwide remote) | GitHub Actions |
 | Naukri | Real browser (Playwright + Edge) | Your Windows PC |
+| Glassdoor India | `python-jobspy` (Playwright fallback) | Your Windows PC |
+| Instahyre | Real browser (Playwright + Edge) | Your Windows PC |
+| Bayt | Real browser (Playwright + Edge; India + Gulf) | Your Windows PC |
+| GulfTalent | Real browser (Playwright + Edge; Gulf) | Your Windows PC |
 
-Naukri blocks plain HTTP clients and datacenter IPs, so it runs from your PC (Indian home IP) via
-Task Scheduler. Everything else runs on GitHub. The local run downloads GitHub's `jobs.db` first, so a
-job already alerted from LinkedIn won't alert again from Naukri.
+None of the new boards require creating an account or storing a password. Naukri, Glassdoor, Instahyre,
+Bayt, and GulfTalent block datacenter IPs, so they run from your PC (home IP) via Task Scheduler.
+Everything else runs on GitHub. The local run downloads GitHub's `jobs.db` first, so a job already
+alerted from LinkedIn won't alert again from Naukri or Instahyre.
 
 ---
 

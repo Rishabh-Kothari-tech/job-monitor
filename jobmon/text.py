@@ -99,6 +99,21 @@ def is_india(location: str) -> bool:
     return bool(_IN_CODE.search(location.strip()))
 
 
+# Extra regions a source may opt into with `allow_regions` in config.yaml (Bayt / GulfTalent).
+REGION_MARKERS: dict[str, list[str]] = {
+    "gulf": [
+        "uae", "u.a.e", "united arab emirates", "dubai", "abu dhabi", "sharjah", "ajman", "ras al khaimah",
+        "fujairah", "al ain", "saudi arabia", "ksa", "riyadh", "jeddah", "dammam", "khobar", "al khobar",
+        "neom", "mecca", "makkah", "medina", "qatar", "doha", "kuwait", "bahrain", "manama", "oman", "muscat",
+        "gcc", "middle east", "gulf",
+    ],
+}
+
+
+def in_region(location: str, region: str) -> bool:
+    return bool(location) and any(contains_word(location, m) for m in REGION_MARKERS.get(region, []))
+
+
 def is_remote(location: str) -> bool:
     return bool(re.search(r"\b(remote|work from home|wfh|anywhere)\b", location or "", re.I))
 

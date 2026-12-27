@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from functools import lru_cache
 
 from rapidfuzz import fuzz
 
 from .config import Config, Profile
 from .models import Job, ScoreResult
-from .text import classify_location, contains_word, experience_requirement, norm, parse_experience
+from .text import (
+    classify_location,
+    contains_word,
+    experience_requirement,
+    in_region,
+    norm,
+    parse_experience,
+)
 
 _ENTRY_TITLE_TERMS = ["junior", "jr", "associate", "graduate", "trainee", "intern", "fresher", "entry level", "new grad"]
 
@@ -24,7 +32,32 @@ def _compiled_cs(patterns: tuple[str, ...]) -> list[re.Pattern[str]]:
     return [re.compile(p) for p in patterns]
 
 
-def hard_reject(job: Job, profile: Profile) -> str | None:
+@dataclass(frozen=True)
+class LocationPolicy:
+    """Where a source's jobs may be. Default = the profile's India rule; sources can widen it in config.yaml:
+
+        sources.<name>.allow_regions: [gulf]      # e.g. Bayt / GulfTalent: UAE, Saudi, Qatar...
+        sources.<name>.allow_global_remote: true  # e.g. RemoteOK: "Remote (Worldwide)"
+    """
+    regions: tuple[str, ...] = ()
+    global_remote: bool | None = None          # None = use profile.accept_global_remote
+
+
+def location_policy(job: Job, cfg: Config) -> LocationPolicy:
+    opts = cfg.source_cfg(job.source.split(":", 1)[0])
+    gr = opts.get("allow_global_remote")
+    return LocationPolicy(regions=tuple(opts.get("allow_regions") or ()), global_remote=None if gr is None else bool(gr))
+
+
+def location_class(job: Job, profile: Profile, policy: LocationPolicy | None = None) -> str:
+    """classify_location, plus 'region' for a foreign place inside one of the source's allowed regions."""
+    cls = classify_location(job.location, profile.preferred_locations, job.is_remote)
+    if cls == "foreign" and policy and any(in_region(job.location, r) for r in policy.regions):
+        return "region"
+    return cls
+
+
+def hard_reject(job: Job, profile: Profile, policy: LocationPolicy | None = None) -> str | None:
     """Return a reason string if the job must never be alerted, else None."""
     for kw in profile.exclude_title_keywords:
         if contains_word(job.title, kw):
@@ -44,10 +77,12 @@ def hard_reject(job: Job, profile: Profile) -> str | None:
         why = experience_requirement(job.title, job.experience_text, job.description)
         if why:
             return f"not for freshers: {why}"
-    loc_class = classify_location(job.location, profile.preferred_locations, job.is_remote)
+    loc_class = location_class(job, profile, policy)
     if loc_class == "foreign":
-        return f"location outside India ({job.location})"
-    if loc_class == "remote_global" and not profile.accept_global_remote:
+        return f"location outside India ({job.location})" if not (policy and policy.regions) else \
+            f"location outside India/{'/'.join(policy.regions)} ({job.location})"
+    global_ok = profile.accept_global_remote if policy is None or policy.global_remote is None else policy.global_remote
+    if loc_class == "remote_global" and not global_ok:
         return "remote role with no India eligibility stated"
     return None
 
@@ -107,12 +142,13 @@ def experience_score(job: Job, profile: Profile) -> float:
     return 0.1
 
 
-def location_score(job: Job, profile: Profile) -> float:
-    cls = classify_location(job.location, profile.preferred_locations, job.is_remote)
+def location_score(job: Job, profile: Profile, policy: LocationPolicy | None = None) -> float:
+    cls = location_class(job, profile, policy)
     return {
         "preferred": 1.0,
         "remote_india": 1.0 if profile.accept_remote_india else 0.4,
         "india": 0.4,
+        "region": 0.7,                                # allowed extra region (e.g. Gulf on Bayt)
         "remote_global": 0.5,
         "unknown": 0.5,
         "foreign": 0.0,
@@ -133,14 +169,16 @@ def score_job(job: Job, cfg: Config) -> ScoreResult:
 
     matched, skill_weight = skill_matches(job, profile)
     t_score, skill_mult = title_tier(job.title, profile)
+    policy = location_policy(job, cfg)
     parts = {
         "title": round(w.title * t_score, 1),
         "skills": round(w.skills * min(skill_weight / profile.skills_saturation, 1.0) * skill_mult, 1),
         "experience": round(w.experience * experience_score(job, profile), 1),
-        "location": round(w.location * location_score(job, profile), 1),
+        "location": round(w.location * location_score(job, profile, policy), 1),
     }
     penalty = 15.0 if any(contains_word(job.title, k) for k in profile.title_penalty_keywords) else 0.0
     if penalty:
         parts["penalty"] = -penalty
     total = int(round(max(0.0, min(100.0, sum(parts.values())))))
-    return ScoreResult(total=total, breakdown=parts, matched_skills=matched, rejected=hard_reject(job, profile))
+    return ScoreResult(total=total, breakdown=parts, matched_skills=matched,
+                       rejected=hard_reject(job, profile, policy))

@@ -30,6 +30,13 @@ class Job:
             "naukri": "Naukri",
             "indeed": "Indeed India",
             "adzuna": "Adzuna",
+            "wellfound": "Wellfound",
+            "cutshort": "Cutshort",
+            "remoteok": "RemoteOK",
+            "glassdoor": "Glassdoor India",
+            "instahyre": "Instahyre",
+            "bayt": "Bayt",
+            "gulftalent": "GulfTalent",
         }
         if self.source.startswith("ats:"):
             return f"{self.company} careers ({self.source.split(':', 1)[1].title()})"
